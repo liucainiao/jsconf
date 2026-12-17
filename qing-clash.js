@@ -470,7 +470,10 @@ function main(config) {
     "RULE-SET,Qing_Hijacking,REJECT,no-resolve"
   ];
 
-  const MR = "https://magicrule.pages.dev/data/_shared/artifacts/";
+  const GS = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/";
+  const GI = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/";
+  const YF = "https://yfamilys.com/rule/";
+  const KK = "https://raw.githubusercontent.com/kiki-rgb-00/kiki/refs/heads/main/MRS/";
   const rp = (behavior, format, url) => ({
     type: "http",
     behavior,
@@ -514,9 +517,9 @@ function main(config) {
   ];
 
   const APPLE_PROVIDERS = {
-    "Apple": rp("classical", "yaml", MR + "Apple_classical-rest_b2adb0dcf08c81dc.yaml"),
-    "Apple_Domain": rp("domain", "mrs", MR + "Apple_domain-mrs_7e2479ae82882b86.mrs"),
-    "iCloud": rp("domain", "mrs", MR + "iCloud_domain-mrs_e744848b935bbd23.mrs")
+    "Apple": rp("classical", "yaml", YF + "Apple.rule"),
+    "Apple_Domain": rp("domain", "mrs", GS + "apple.mrs"),
+    "iCloud": rp("domain", "mrs", GS + "icloud.mrs")
   };
 
   // ============================================================
@@ -525,9 +528,10 @@ function main(config) {
   const ACLP = "https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/06ff293e02565adceef9aa92321efa2603f68f32/Clash/";
   const BM = n => "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/" + n + "/" + n + ".list";
   const txt = url => rp("classical", "text", url);
-  const mrs = file => rp("domain", "mrs", MR + file);
-  const ips = file => rp("ipcidr", "mrs", MR + file);
-  const cls = file => rp("classical", "yaml", MR + file);
+  const mrs = file => rp("domain", "mrs", GS + file);
+  const ips = file => rp("ipcidr", "mrs", GI + file);
+  const cls = file => rp("classical", "yaml", YF + file);
+  const kk = file => rp("domain", "mrs", KK + file);
 
   const EXTRA_PROVIDERS = {
     // 本地
@@ -543,44 +547,44 @@ function main(config) {
     "ChinaMax_Domain": rp("domain", "mrs", "https://raw.githubusercontent.com/kiki-rgb-00/kiki/main/MRS/ChinaMax_Domain.mrs"),
     "ByteDance_CN_Domain": rp("domain", "mrs", "https://raw.githubusercontent.com/kiki-rgb-00/kiki/refs/heads/main/MRS/ByteDance_CN_Domain.mrs"),
     // 国外兜底集
-    "Global_Domain": mrs("Global_domain-mrs_11fcf4421fdad82d.mrs"),
-    "Global_IP": ips("Global_ipcidr-mrs_a31e98928ea0c21a.mrs"),
+    "Global_Domain": mrs("geolocation-!cn.mrs"),
+    "Global_IP": cls("Global.rule"),
     // AI
-    "OpenAI_Domain": mrs("OpenAI_domain-mrs_fadf486f6b825017.mrs"),
-    "Anthropic": cls("Anthropic_classical-rest_110041703b11ecf4.yaml"),
-    "Anthropic_Domain": mrs("Anthropic_domain-mrs_df6512db07edff18.mrs"),
-    "Anthropic_IP": ips("Anthropic_ipcidr-mrs_c7d968da97972833.mrs"),
-    "Gemini": cls("Gemini_classical_5cce94bda31ad8d5.yaml"),
-    "Grok_Domain": mrs("Grok_domain-mrs_38856ec822fbcc6a.mrs"),
-    "Copilot_Domain": mrs("Copilot_domain-mrs_5b77563f4d477ade.mrs"),
-    "Copilot_IP": ips("Copilot_ipcidr-mrs_8f64d7506c0c44b1.mrs"),
+    "OpenAI_Domain": mrs("openai.mrs"),
+    "Anthropic": cls("Anthropic.rule"),
+    "Anthropic_Domain": mrs("anthropic.mrs"),
+    "Anthropic_IP": cls("Claude.rule"),
+    "Gemini": mrs("google-gemini.mrs"),
+    "Grok_Domain": kk("Grok_Domain.mrs"),
+    "Copilot_Domain": kk("Copilot_Domain.mrs"),
+    "Copilot_IP": cls("Copilot.rule"),
     "ACL_AI": txt(ACLP + "Ruleset/AI.list"),
     // 海外媒体（美区媒体）
-    "Netflix": cls("Netflix_classical-rest_0f95e4fd9944542b.yaml"),
-    "Netflix_Domain": mrs("Netflix_domain-mrs_e186b4515be192fe.mrs"),
-    "Netflix_IP": ips("Netflix_ipcidr-mrs_91e76c41ba675173.mrs"),
-    "Disney_Domain": mrs("Disney_domain-mrs_31cfeb93da298a54.mrs"),
-    "Twitch_Domain": mrs("Twitch_domain-mrs_449a5e8084acdd99.mrs"),
-    "Emby": mrs("Emby_domain-mrs_2f9d44394facab13.mrs"),
+    "Netflix": cls("Netflix.rule"),
+    "Netflix_Domain": mrs("netflix.mrs"),
+    "Netflix_IP": ips("netflix.mrs"),
+    "Disney_Domain": mrs("disney.mrs"),
+    "Twitch_Domain": mrs("twitch.mrs"),
+    "Emby": kk("Emby_Domain.mrs"),
     "ACL_ProxyMedia": txt(ACLP + "ProxyMedia.list"),
     // 常用服务（新日）
-    "Telegram": cls("Telegram_classical-rest_a10ac54bdba75cfe.yaml"),
-    "Telegram_Domain": mrs("Telegram_domain-mrs_da57f262d121afe2.mrs"),
-    "Telegram_IP": ips("Telegram_ipcidr-mrs_9f9c7386571fe662.mrs"),
-    "Google": cls("Google_classical-rest_bac5fc473d665b26.yaml"),
-    "Google_Domain": mrs("Google_domain-mrs_bf3ab049cabc9d56.mrs"),
-    "Facebook": cls("Facebook_classical-rest_29f7afa153d0d58f.yaml"),
-    "Facebook_Domain": mrs("Facebook_domain-mrs_34b1cdae86751d29.mrs"),
+    "Telegram": cls("Telegram.rule"),
+    "Telegram_Domain": mrs("telegram.mrs"),
+    "Telegram_IP": ips("telegram.mrs"),
+    "Google": cls("Google.rule"),
+    "Google_Domain": rp("domain", "mrs", "https://raw.githubusercontent.com/kiki-rgb-00/kiki/main/MRS/Google_Domain.mrs"),
+    "Facebook": cls("Facebook.rule"),
+    "Facebook_Domain": mrs("facebook.mrs"),
     "Meta_Domain": rp("domain", "mrs", "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/meta.mrs"),
-    "Instagram_Domain": mrs("Instagram_domain-mrs_4e9bcf7287f125ac.mrs"),
-    "WhatsApp_Domain": mrs("Whatsapp_domain-mrs_44f7a8ecf6dc7e33.mrs"),
-    "Line_Domain": mrs("Line_domain-mrs_825f50af92b53c9a.mrs"),
-    "Spotify_Domain": mrs("Spotify_domain-mrs_41ab1792bfc28985.mrs"),
-    "TikTok_Domain": mrs("TikTok_domain-mrs_48fd44c890a0784e.mrs"),
-    "GitHub_Domain": mrs("GitHub_domain-mrs_e6c22fb59671e56e.mrs"),
-    "Microsoft": mrs("Microsoft_domain-mrs_da6a9c1ccdacd1d9.mrs"),
+    "Instagram_Domain": mrs("instagram.mrs"),
+    "WhatsApp_Domain": mrs("whatsapp.mrs"),
+    "Line_Domain": mrs("line.mrs"),
+    "Spotify_Domain": mrs("spotify.mrs"),
+    "TikTok_Domain": mrs("tiktok.mrs"),
+    "GitHub_Domain": mrs("github.mrs"),
+    "Microsoft": mrs("microsoft.mrs"),
     // 其余代理类（PROXY-Gate）
-    "Amazon_Domain": mrs("Amazon_domain-mrs_4a6c32e895a0946e.mrs"),
+    "Amazon_Domain": mrs("amazon.mrs"),
     "ACL_ProxyLite": txt(ACLP + "ProxyLite.list"),
     "ACL_ProxyGFW": txt(ACLP + "ProxyGFWlist.list")
   };
