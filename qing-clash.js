@@ -720,7 +720,7 @@ function main(config) {
     // Qing 自有直连（域名 + IP）+ ChinaMax_Domain -> 国外兜底 -> GEOIP
     ...rs(["Qing_Direct", "Qing_Direct_IP", "ChinaMax_Domain"], "DIRECT"),
     ...rs(["Global_Domain", "Global_IP"], PG),
-    // "GEOSITE,cn,DIRECT",  // 已停用：该库的 cn 会误收海外站点
+    "GEOSITE,cn,DIRECT",  // 国内兜底：自有直连集与 ChinaMax 在前，此处补漏
     "GEOIP,CN,DIRECT,no-resolve",
 
     "MATCH," + PG
