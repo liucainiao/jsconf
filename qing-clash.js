@@ -442,13 +442,7 @@ function main(config) {
 
   const APPLE_RULES = [
     "GEOSITE,apple-cn,DIRECT",
-    "DOMAIN,mask.icloud.com,DIRECT",
-    "DOMAIN,mask-h2.icloud.com,DIRECT",
-    "DOMAIN,mask-api.icloud.com,DIRECT",
-    "DOMAIN,probe.icloud.com,DIRECT",
-    "DOMAIN,pong.icloud.com,DIRECT",
     "DOMAIN,metrics.icloud.com,DIRECT",
-    "DOMAIN-SUFFIX,apple-dns.net,DIRECT",
     "DOMAIN-KEYWORD,icloud.com.akadns.net,DIRECT",
     "RULE-SET,iCloud,DIRECT",
     "RULE-SET,Apple,DIRECT,no-resolve",
@@ -545,8 +539,7 @@ function main(config) {
     "AND,((NETWORK,udp),(DST-PORT,443)),REJECT",
 
     // 检测站点走 PROXY-Gate
-    ...sfx(PG, "browserleaks.com", "browserleaks.net", "surfshark.com"),
-    ...dom(PG, "whoami.akamai.net", "whatismyip.akamai.com"),
+    ...dom(PG, "whatismyip.akamai.com"),
 
     // ---------- 2. 苹果 Push ----------
     ...APPLE_PUSH_RULES,
@@ -558,8 +551,7 @@ function main(config) {
     ...APPLE_RULES,
 
     // ---------- 5. 加密货币 ----------
-    ...sfx(PG, "aicoin.com", "coinbase.com", "binance.com", "kraken.com", "crypto.com", "okx.com",
-      "bybit.com", "bitget.com", "gemini.com", "metamask.io", "phantom.com", "trustwallet.com", "ledger.com"),
+    ...sfx(PG, "phantom.com"),
 
     // ---------- 6. 国内规则集（直连） ----------
     "GEOSITE,microsoft@cn,DIRECT",
@@ -568,9 +560,8 @@ function main(config) {
 
     // ---------- 7. AI ----------
     ...rs(["OpenAI_Domain"], AI),
-    ...sfx(AI, "chatgpt.com"),
-    ...dom(AI, "cdn.openaimerge.com", "setup.auth.openai.com", "cdn.workos.com", "forwarder.workos.com",
-      "images.workoscdn.com", "workos.imgix.net", "setup.workos.com", "ct.sendgrid.net", "oaistatsig.com",
+    ...dom(AI, "cdn.workos.com", "forwarder.workos.com",
+      "images.workoscdn.com", "workos.imgix.net", "setup.workos.com", "ct.sendgrid.net",
       "rum.browser-intake-datadoghq.com"),
     // Cloudflare 验证走 PROXY-Gate
     ...dom(PG, "challenges.cloudflare.com"),
@@ -579,7 +570,7 @@ function main(config) {
     ...rs(["Gemini"], AI),
     ...sfx(AI, "gemini.googleusercontent.com"),
     ...rs(["Anthropic", "Anthropic_Domain", "Anthropic_IP"], AI),
-    ...sfx(AI, "claude.ai", "anthropic.com", "claudeusercontent.com", "claudeusercontent.com.cdn.cloudflare.net"),
+    ...sfx(AI, "claudeusercontent.com.cdn.cloudflare.net"),
     ...rs(["XAI_Domain", "Copilot_Domain", "Copilot_IP", "AI_Domain"], AI),
     "GEOSITE,openai," + AI,
     "GEOSITE,anthropic," + AI,
@@ -594,14 +585,8 @@ function main(config) {
     "GEOSITE,netflix," + US,
 
     // ---------- 9. 常用服务（新日） ----------
-    // YouTube
-    ...sfx(SJ, "youtube.com", "youtube", "youtu.be", "yt.be", "googlevideo.com", "wide-youtube.l.google.com",
-      "video.google.com", "yt-video-upload.l.google.com", "ytimg.com", "ytimg.l.google.com", "ggpht.com", "ggpht.cn"),
-    ...dom(SJ, "yt3.ggpht.com", "yt3.googleusercontent.com"),
-    ...sfx(SJ, "youtubei.googleapis.com", "youtube.googleapis.com", "youtubeembeddedplayer.googleapis.com",
-      "youtube-nocookie.com", "youtube-ui.l.google.com", "withyoutube.com", "youtubeeducation.com",
-      "youtubekids.com", "youtubegaming.com", "youtubefanfest.com", "youtubego.com",
-      "youtubemobilesupport.com", "ads.youtube.com"),
+    // YouTube（ads 子域手写保留：去广告集在前，实际先被拦截）
+    ...sfx(SJ, "ads.youtube.com"),
     // Telegram
     ...rs(["Telegram", "Telegram_Domain", "Telegram_IP"], SJ),
     ...ipc(SJ, "91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22", "91.108.20.0/22",
@@ -612,21 +597,17 @@ function main(config) {
     // Meta
     ...rs(["Facebook", "Facebook_Domain", "Meta_Domain", "Instagram_Domain", "WhatsApp_Domain"], SJ),
     "DOMAIN-KEYWORD,whatsapp," + SJ,
-    ...sfx(SJ, "threads.com", "threads.net", "threadsusercontent.com", "meta.ai", "ai.meta.com", "muse.ai", "metaaivm.com"),
+    ...sfx(SJ, "threadsusercontent.com", "meta.ai", "ai.meta.com", "muse.ai", "metaaivm.com"),
     ...ipc(SJ, "157.240.0.0/16", "31.13.64.0/18", "69.171.224.0/19", "173.252.64.0/18"),
-    // X / LINE / Spotify / TikTok / GitHub / Microsoft
-    ...sfx(SJ, "x.com", "twitter.com", "t.co", "twimg.com", "tweetdeck.com", "pscp.tv", "periscope.tv", "twtrdns.net"),
+    // LINE / Spotify / TikTok / GitHub / Microsoft
     ...rs(["Spotify_Domain"], SP),
     ...rs(["Line_Domain"], SJ),
     // 抖音直连，紧贴 TikTok 上方
     ...rs(["Douyin_Domain"], "DIRECT"),
     ...rs(["TikTok_Domain", "GitHub_Domain", "Microsoft"], SJ),
-    ...dom(SJ, "res.public.onecdn.static.microsoft"),
-    ...sfx(SJ, "github.com", "githubusercontent.com"),
     // Google
     ...rs(["Google", "Google_Domain"], SJ),
     "DOMAIN-KEYWORD,google," + SJ,
-    ...sfx(SJ, "googleapis.com"),
     "GEOSITE,tiktok," + SJ,
     "GEOSITE,youtube," + SJ,
     "GEOSITE,spotify," + SP,
@@ -644,7 +625,7 @@ function main(config) {
     "GEOSITE,category-media," + US,
 
     // ---------- 10. 其余代理类（PROXY-Gate） ----------
-    ...sfx(PG, "keyruo.com", "speedtest.net", "speedtest.com", "ookla.com", "ooklaserver.net", "ookla.net", "speedtestcustom.com"),
+    ...sfx(PG, "keyruo.com", "speedtest.com", "ookla.com", "ooklaserver.net", "ookla.net"),
     ...rs(["Amazon_Domain", "ProxyLite", "GFW_Domain"], PG),
     "GEOSITE,amazon," + PG,
     "GEOSITE,cloudflare," + PG,
