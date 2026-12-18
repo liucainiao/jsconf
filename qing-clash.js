@@ -4,19 +4,15 @@
  * 订阅只取节点 + 解析节点的机场专用 DNS 并继承；全局 / TUN / Sniffer / DNS / 策略组 / 规则全部由脚本写全，不依赖订阅。
  * dns：fake-ip + 单一国内 DoH（不做分流，MATCH/代理域名由节点解析）；自动读取并保留机场专用节点解析 DNS；IPv6 关闭。
  * 策略组：🤖 AI / 📺 美区媒体 / 🎵 Spotify（默认直连，可切美国）/ 🇸🇬🇯🇵 新日常用 / 🔘 PROXY-Gate + 各地区 Auto 测速组。
- * 规则集：去广告/直连用自有集 + 国内域名 / Meta 域名补充集；其余用公开的各 App 规则集链接。
+ * 规则集：自有集 + yfamily + MetaCubeX。
  * 节点获取 config.proxies + proxy-providers（use/filter 引用，override 强制 ipv4）。
  */
 
 function main(config) {
-  // ============================================================
-  // 节点读取与过滤（固定读取 config.proxies）
-  // ============================================================
+  // 节点读取与过滤
   const proxies = Array.isArray(config && config.proxies) ? config.proxies : [];
 
-  // 脚本层把所有订阅节点的 ip-version 写死 ipv4 并删 ipv6 字段（全局 IPv6 已关闭）
-  // 适用于任何订阅 config.proxies 里的全部节点对象（不限类型）；字符串/非对象条目跳过
-  // proxy-providers 里的节点由内核自行拉取，下方用 provider override 同样强制 ip-version=ipv4
+  // 节点强制 ip-version=ipv4（provider 节点用 override 同样处理）
   const stripIpVersion = list => {
     if (!Array.isArray(list)) return;
     list.forEach(p => {
@@ -35,7 +31,7 @@ function main(config) {
 
   const usable = [...new Set(allNames.filter(n => !excluded.test(n)))];
 
-  // 重建纯净基础配置，不整包继承订阅的脏字段；订阅只取节点 + 机场专用 DNS
+  // 重建配置：订阅只取节点 + 机场专用 DNS
   const fixed = { proxies };
   const rawProviders = (config && config["proxy-providers"] && typeof config["proxy-providers"] === "object")
     ? config["proxy-providers"] : {};
@@ -51,22 +47,12 @@ function main(config) {
         });
     });
   }
-
-  // ============================================================
-  // 图标 / 测速地址
-  // ============================================================
   const Q = f => "https://fastly.jsdelivr.net/gh/Koolson/Qure/IconSet/Color/" + f;
   const QR = f => "https://raw.githubusercontent.com/Koolson/Qure/master/IconSet/Color/" + f;
   const ICON2 = f => "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/png/" + f;
 
   const TEST_URL = "https://www.gstatic.com/generate_204";
-
-  // ============================================================
-  // 地区 Auto 组
-  // [代码, 国旗, 名称关键词]
-  // 两位代码区分大小写且两侧不能是字母
-  // HK-01、[SG]、SG01 可匹配；"in"/"no" 不会误匹配
-  // ============================================================
+  // 地区 Auto 组：[代码, 国旗, 名称关键词]，两位代码两侧不能是字母
   const regions = [
     ["SG", "🇸🇬", "Singapore|新加坡|狮城"],
     ["HK", "🇭🇰", "Hong[ _-]?Kong|香港"],
@@ -96,7 +82,7 @@ function main(config) {
   ];
 
   const autos = [];
-  const confirmedAutos = new Set(); // 内联节点里确实匹配到的地区组（provider 里的节点名脚本看不到，不算确认）
+  const confirmedAutos = new Set(); // 内联节点确认存在的地区组
   const regionGroups = [];
 
   regions.forEach(([code, flag, names]) => {
@@ -110,7 +96,7 @@ function main(config) {
     autos.push(name);
     if (matched.length) confirmedAutos.add(name);
 
-    // empty-fallback REJECT：组里一个节点都没有时拒绝连接，绝不默认 COMPATIBLE（等同直连）悄悄漏出去
+    // 空组 REJECT，不默认直连
     const group = { name, type: "url-test", icon: QR("Auto.png"), url: TEST_URL, interval: 900, tolerance: 50, lazy: true, "empty-fallback": "REJECT" };
     if (matched.length) group.proxies = matched;
     if (providerNames.length) {
@@ -121,17 +107,8 @@ function main(config) {
     regionGroups.push(group);
   });
 
-  // Fallback / Auto 引用的节点池：优先地区 Auto，其次全部节点
   const pool = autos.length ? autos : usable.length ? usable : ["DIRECT"];
-
-  // ============================================================
-  // 策略组（精简版）
-  // 🤖 AI            : AI 类服务（SG / JP / US 测速组，可手选）
-  // 📺 美区媒体      : 海外媒体，仅美国节点
-  // 🇸🇬🇯🇵 新日常用  : Telegram / Google / YouTube / TikTok 等常用服务
-  // 🔘 PROXY-Gate    : 其余代理流量（最快节点 + 各地区测速组）
-  // ⚡ 最快节点      : 全部可用节点自动测速
-  // ============================================================
+  // 策略组
   const AI = "🤖 AI";
   const US = "📺 美区媒体";
   const FAST = "⚡ 最快节点";
@@ -144,14 +121,12 @@ function main(config) {
   const jpAuto = findAuto("JP-Auto");
   const usAuto = findAuto("US-Auto");
 
-  // 美国节点：复用 US 地区组匹配到的节点，口径一致
   const usGroup = regionGroups.find(g => g.name.indexOf("US-Auto") >= 0);
   const usNodes = usGroup && Array.isArray(usGroup.proxies) ? usGroup.proxies.slice() : [];
   const dedupe = a => [...new Set(a.filter(Boolean))];
   const aiT = [sgAuto, jpAuto, usAuto].filter(Boolean);
   const sjT = [sgAuto, jpAuto].filter(Boolean);
-  // 地区组只有内联节点确认存在时才排默认第一位；provider-only 时脚本看不到节点名，
-  // 该地区可能根本没节点，默认先走 PG（最快节点），地区组留作手选，避免默认选中空组
+  // 未确认的地区组不排默认第一位，避免默认选中空组
   const aiOrder = aiT.some(n => confirmedAutos.has(n)) ? dedupe([...aiT, PG, "DIRECT"]) : dedupe([PG, ...aiT, FAST, "DIRECT"]);
   const sjOrder = sjT.some(n => confirmedAutos.has(n)) ? dedupe([...sjT, PG, "DIRECT"]) : dedupe([PG, ...sjT, FAST, "DIRECT"]);
   const usOrder = usAuto && confirmedAutos.has(usAuto)
@@ -210,21 +185,14 @@ function main(config) {
 
     ...regionGroups
   ];
-
-  // ============================================================
-  // DNS 配置（从订阅获取节点解析 DNS，不做分流）
-  // 思路：fake-ip + 单一国内 DoH + 订阅机场专用 DNS + 关闭 IPv6
-  //   直连域名（fake-ip-filter）-> 拿真实 IP，用国内 DoH 解析
-  //   代理 / MATCH 域名         -> 拿 fake-ip，由代理节点远端解析 DNS
-  //   节点服务器域名             -> 优先用订阅里的机场专用 DNS / policy，没有则回落国内 DoH
-  // ============================================================
+  // DNS：fake-ip + 单一国内 DoH，不分流；代理域名由节点解析
   const DNS_MODE = "auto";              // "auto" 自动识别机场 DNS | "sub" 保留订阅 dns（仅强制关 IPv6）| "custom" 节点解析也用国内 DoH
   const AIRPORT_DNS = [];               // 手动指定机场节点解析 DNS（优先于自动识别），例如 ["tcp://1.2.3.4"]
   const IPV6 = false;                   // 全局 IPv6 开关
 
   const CN_DOH = ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"];
   const CN_BOOT = ["223.5.5.5", "119.29.29.29"];
-  // 必须是 domain 类型规则集，且与下方 rules 里 DIRECT 的域名集一致、已存在于 rule-providers
+  // fake-ip-filter 用的直连域名集（domain 类型）
   const CN_DOMAIN_SETS = ["Qing_Direct", "Apple_Domain", "iCloud"];
 
   fixed.ipv6 = IPV6;
@@ -235,20 +203,19 @@ function main(config) {
     const oldNameserverPolicy = oldDns["nameserver-policy"];
     const oldFilterMode = String(oldDns["fake-ip-filter-mode"] || "blacklist").toLowerCase();
 
-    // 清理订阅里可能引入 DNS 分流或回退的旧参数（机场 policy 稍后单独处理保留）
+    // 清理订阅的 DNS 分流/回退参数
     [
       "fallback", "fallback-filter", "nameserver-policy", "proxy-server-nameserver-policy",
       "direct-nameserver", "direct-nameserver-follow-policy", "fake-ip-filter-mode", "fake-ip-range6"
     ].forEach(k => delete oldDns[k]);
 
-    // DNS 列表兼容：数组或单个字符串，去空格、去重
     const asList = v => {
       const list = Array.isArray(v) ? v : typeof v === "string" ? [v] : [];
       return [...new Set(list.filter(x => typeof x === "string").map(x => x.trim()).filter(Boolean))];
     };
     const merge = (...lists) => [...new Set([].concat(...lists))];
 
-    // 订阅 DNS 里 "#策略组名" 若指向已被本脚本重建掉的组，则只去掉该组名并保留其余 & 参数
+    // 去掉 DNS 里指向已重建策略组的 #组名，保留其余参数
     const newGroupNames = new Set(groups.map(g => g.name));
     const oldGroupNames = new Set(
       (Array.isArray(config && config["proxy-groups"]) ? config["proxy-groups"] : [])
@@ -265,16 +232,11 @@ function main(config) {
       return s;
     };
 
-    // 常见公共 DNS（不当作机场专用 DNS）
+    // 公共 DNS 不算机场专用 DNS
     const publicDns =
       /alidns|doh\.pub|dnspod|cloudflare|dns\.google|quad9|opendns|(^|[/@:])(1\.1\.1\.1|1\.0\.0\.1|8\.8\.8\.8|8\.8\.4\.4|9\.9\.9\.9|149\.112\.112\.112|223\.5\.5\.5|223\.6\.6\.6|119\.29\.29\.29|114\.114\.114\.114|180\.76\.76\.76|208\.67\.222\.222|208\.67\.220\.220|1\.12\.12\.12|120\.53\.53\.53)([/:#]|$)/i;
 
-    // 机场 DNS 读取顺序（auto 模式；手动 AIRPORT_DNS 最高优先，custom 模式跳过自动识别）：
-    // 1) 手动 AIRPORT_DNS
-    // 2) 订阅 proxy-server-nameserver（过滤公共 DNS）
-    // 3) proxy-providers 里的 dns 提示字段
-    // 4) dns.nameserver 里混入的机场专用 DNS（带 # 片段，或非公共 https/tls/quic 主机；纯 IP 不算）
-    // 5) 都没有 → 国内 DoH
+    // 机场 DNS 读取顺序：手动 > proxy-server-nameserver > provider 提示 > nameserver 混入项 > 国内 DoH
     let airport = asList(AIRPORT_DNS);
     if (!airport.length && DNS_MODE !== "custom") {
       airport = asList(oldDns["proxy-server-nameserver"])
@@ -306,9 +268,7 @@ function main(config) {
     }
     airport = merge(airport.map(cleanDns));
 
-    // 机场节点域名专用 policy：原样保留订阅里的，并补两处识别（auto 模式）：
-    // - nameserver-policy 里与节点 server 域名匹配的条目（兼容逗号分隔及 domain:/full:/./+./*. 前缀）
-    // - proxy-providers 里的 policy 提示
+    // 保留订阅的节点域名 policy，并补识别 nameserver-policy / provider 提示
     let airportPolicy = null;
     if (DNS_MODE === "auto") {
       const p = {};
@@ -359,7 +319,6 @@ function main(config) {
         ? oldDns["fake-ip-range"] : "198.18.0.1/16",
       "fake-ip-filter-mode": "blacklist",
       "use-hosts": true,
-      // Meta 域名绝不进 fake-ip-filter，保证拿假 IP 交节点解析
       "fake-ip-filter": merge(
         oldFilterMode === "blacklist"
           ? asList(oldDns["fake-ip-filter"]).filter(x =>
@@ -378,17 +337,14 @@ function main(config) {
           "+.speedtest.net"
         ]
       ),
-      // 仅 IP，用于解析 DoH 服务器自身域名
       "default-nameserver": CN_BOOT.slice(),
-      // 不做国内外 DNS 分流，统一用国内 DoH
       nameserver: CN_DOH.slice(),
-      // 代理节点服务器域名：优先用从订阅识别出的机场专用 DNS，没有则回落国内 DoH
+      // 节点域名：机场专用 DNS 优先，没有则国内 DoH
       "proxy-server-nameserver": airport.length ? airport : CN_DOH.slice(),
       "respect-rules": false
     });
 
     dns["nameserver-policy"] = {
-      // 国内 DoH 域名钉 IP 解析，防引导死循环
       "dns.alidns.com": ["223.5.5.5", "223.6.6.6"],
       "doh.pub": ["1.12.12.12", "120.53.53.53"]
     };
@@ -396,15 +352,10 @@ function main(config) {
 
     fixed.dns = dns;
   } else {
-    // sub 模式：保留订阅 dns，仅强制关 IPv6
+    // sub 模式：保留订阅 dns，只关 IPv6
     fixed.dns = Object.assign({}, (config && config.dns) || {}, { ipv6: IPV6 });
   }
-
-
-  // ============================================================
-  // 全局 / TUN / Sniffer 写全（不依赖订阅；IPv6 写死关闭）
-  // 订阅只取两样：节点 + 解析节点的机场专用 DNS（上面已读入并继承）
-  // ============================================================
+  // 全局 / TUN / Sniffer 写全，IPv6 关闭
   fixed["mixed-port"] = 7890;
   fixed["bind-address"] = "*";
   fixed.mode = "rule";
@@ -428,7 +379,6 @@ function main(config) {
     "auto-detect-interface": true,
     "dns-hijack": ["any:53", "tcp://any:53"],
     "strict-route": true
-    // 不写 inet6-address：TUN 不接管 IPv6
   };
 
   fixed.sniffer = {
@@ -445,27 +395,20 @@ function main(config) {
   };
 
   fixed["proxy-groups"] = groups;
-
-  // ============================================================
-  // Rules
-  // ============================================================
+  // 规则
   const cidrs = (g, data) =>
     data.split(/\s+/).filter(Boolean).map(c =>
       (c.indexOf(":") >= 0 ? "IP-CIDR6," : "IP-CIDR,") + c + "," + g + ",no-resolve"
     );
-
-  // ============================================================
-  // 去广告 / 隐私拦截（Qing 自有集）
-  // ============================================================
+  // 去广告（自有集）
   const AD_RULES = [
-    // 广告 / 隐私规则集误拦截例外：必须放在拦截规则之前
+    // 误拦截例外，放拦截之前
     "DOMAIN,hatch.metaaivm.com," + SJ,
     "DOMAIN-SUFFIX,ilce.alicdn.com,DIRECT",
     "DOMAIN-SUFFIX,doubao.com,DIRECT",
     "DOMAIN-SUFFIX,geminiweb-pa.clients6.google.com," + AI,
     "DOMAIN,humb.apple.com,DIRECT",
 
-    // Qing 自有去广告 + 劫持集
     "RULE-SET,Qing_Reject,REJECT,no-resolve",
     "RULE-SET,Qing_Hijacking,REJECT,no-resolve"
   ];
@@ -473,7 +416,6 @@ function main(config) {
   const GS = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/";
   const GI = "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/";
   const YF = "https://yfamilys.com/rule/";
-  const KK = "https://raw.githubusercontent.com/kiki-rgb-00/kiki/refs/heads/main/MRS/";
   const rp = (behavior, format, url) => ({
     type: "http",
     behavior,
@@ -486,10 +428,7 @@ function main(config) {
     "Qing_Reject": rp("classical", "yaml", "https://gist.githubusercontent.com/liucainiao/0f89d253b2d8c1ea2f160c4bb41f873d/raw/reject-clash.yaml"),
     "Qing_Hijacking": rp("classical", "text", "https://gist.githubusercontent.com/liucainiao/0f89d253b2d8c1ea2f160c4bb41f873d/raw/hijacking.list")
   };
-
-  // ============================================================
-  // 苹果直连模块（Apple Push / iCloud / Apple，全部 DIRECT）
-  // ============================================================
+  // 苹果直连
   const APPLE_PUSH_RULES = [
     "DOMAIN-SUFFIX,push.apple.com,DIRECT",
     "IP-CIDR,17.249.0.0/16,DIRECT,no-resolve",
@@ -521,31 +460,24 @@ function main(config) {
     "Apple_Domain": rp("domain", "mrs", GS + "apple.mrs"),
     "iCloud": rp("domain", "mrs", GS + "icloud.mrs")
   };
-
-  // ============================================================
-  // 规则集
-  // ============================================================
-  const ACLP = "https://raw.githubusercontent.com/ACL4SSR/ACL4SSR/06ff293e02565adceef9aa92321efa2603f68f32/Clash/";
-  const BM = n => "https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/rule/Clash/" + n + "/" + n + ".list";
-  const txt = url => rp("classical", "text", url);
+  // 规则集（自有集 + yfamily + MetaCubeX）
   const mrs = file => rp("domain", "mrs", GS + file);
   const ips = file => rp("ipcidr", "mrs", GI + file);
   const cls = file => rp("classical", "yaml", YF + file);
-  const kk = file => rp("domain", "mrs", KK + file);
 
   const EXTRA_PROVIDERS = {
     // 本地
-    "BM_Lan": txt(BM("Lan")),
-    "ACL_LAN": txt(ACLP + "LocalAreaNetwork.list"),
+    "Lan": cls("Lan.rule"),
+    "Private_Domain": mrs("private.mrs"),
     // 国内（直连）
-    "ACL_ChinaMedia": txt(ACLP + "ChinaMedia.list"),
-    "ACL_ChinaCompanyIP": txt(ACLP + "ChinaCompanyIp.list"),
-    "ACL_ChinaDomain": txt(ACLP + "ChinaDomain.list"),
-    "ACL_Download": txt(ACLP + "Download.list"),
+    "ChinaMedia": cls("ChinaMedia.rule"),
+    "ChinaIPs": cls("ChinaIPs.rule"),
+    "ChinaDomain": mrs("geolocation-cn.mrs"),
+    "Download": cls("Download.rule"),
     "Qing_Direct": rp("domain", "yaml", "https://gist.githubusercontent.com/liucainiao/39b1cca74e6e8655758e1b2e650f1e2b/raw/direct-clash.yaml"),
     "Qing_Direct_IP": rp("ipcidr", "yaml", "https://gist.githubusercontent.com/liucainiao/39b1cca74e6e8655758e1b2e650f1e2b/raw/direct-clash-ip.yaml"),
-    "ChinaMax_Domain": rp("domain", "mrs", "https://raw.githubusercontent.com/kiki-rgb-00/kiki/main/MRS/ChinaMax_Domain.mrs"),
-    "ByteDance_CN_Domain": rp("domain", "mrs", "https://raw.githubusercontent.com/kiki-rgb-00/kiki/refs/heads/main/MRS/ByteDance_CN_Domain.mrs"),
+    "ChinaMax": cls("ChinaMax.rule"),
+    "Douyin_Domain": mrs("douyin.mrs"),
     // 国外兜底集
     "Global_Domain": mrs("geolocation-!cn.mrs"),
     "Global_IP": cls("Global.rule"),
@@ -555,27 +487,27 @@ function main(config) {
     "Anthropic_Domain": mrs("anthropic.mrs"),
     "Anthropic_IP": cls("Claude.rule"),
     "Gemini": mrs("google-gemini.mrs"),
-    "Grok_Domain": kk("Grok_Domain.mrs"),
-    "Copilot_Domain": kk("Copilot_Domain.mrs"),
+    "XAI_Domain": mrs("xai.mrs"),
+    "Copilot_Domain": mrs("github-copilot.mrs"),
     "Copilot_IP": cls("Copilot.rule"),
-    "ACL_AI": txt(ACLP + "Ruleset/AI.list"),
+    "AI_Domain": mrs("category-ai-!cn.mrs"),
     // 海外媒体（美区媒体）
     "Netflix": cls("Netflix.rule"),
     "Netflix_Domain": mrs("netflix.mrs"),
     "Netflix_IP": ips("netflix.mrs"),
     "Disney_Domain": mrs("disney.mrs"),
     "Twitch_Domain": mrs("twitch.mrs"),
-    "Emby": kk("Emby_Domain.mrs"),
-    "ACL_ProxyMedia": txt(ACLP + "ProxyMedia.list"),
+    "Emby_Domain": mrs("category-emby.mrs"),
+    "ProxyMedia": cls("ProxyMedia.rule"),
     // 常用服务（新日）
     "Telegram": cls("Telegram.rule"),
     "Telegram_Domain": mrs("telegram.mrs"),
     "Telegram_IP": ips("telegram.mrs"),
     "Google": cls("Google.rule"),
-    "Google_Domain": rp("domain", "mrs", "https://raw.githubusercontent.com/kiki-rgb-00/kiki/main/MRS/Google_Domain.mrs"),
+    "Google_Domain": mrs("google.mrs"),
     "Facebook": cls("Facebook.rule"),
     "Facebook_Domain": mrs("facebook.mrs"),
-    "Meta_Domain": rp("domain", "mrs", "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/meta.mrs"),
+    "Meta_Domain": mrs("meta.mrs"),
     "Instagram_Domain": mrs("instagram.mrs"),
     "WhatsApp_Domain": mrs("whatsapp.mrs"),
     "Line_Domain": mrs("line.mrs"),
@@ -585,13 +517,13 @@ function main(config) {
     "Microsoft": mrs("microsoft.mrs"),
     // 其余代理类（PROXY-Gate）
     "Amazon_Domain": mrs("amazon.mrs"),
-    "ACL_ProxyLite": txt(ACLP + "ProxyLite.list"),
-    "ACL_ProxyGFW": txt(ACLP + "ProxyGFWlist.list")
+    "ProxyLite": cls("ProxyLite.rule"),
+    "GFW_Domain": mrs("gfw.mrs")
   };
 
   const PROVIDERS = Object.assign({}, AD_PROVIDERS, APPLE_PROVIDERS, EXTRA_PROVIDERS);
 
-  // domain 类规则集不加 no-resolve；classical / ipcidr 可能含 IP，统一加 no-resolve
+  // domain 集不加 no-resolve，其余加
   const rs = (names, g) => names.map(n =>
     "RULE-SET," + n + "," + g + (PROVIDERS[n] && PROVIDERS[n].behavior === "domain" ? "" : ",no-resolve"));
   const sfx = (g, ...ds) => ds.map(d => "DOMAIN-SUFFIX," + d + "," + g);
@@ -609,31 +541,30 @@ function main(config) {
      
     `),
     "GEOIP,LAN,DIRECT,no-resolve",
-    ...rs(["BM_Lan", "ACL_LAN"], "DIRECT"),
+    ...rs(["Lan", "Private_Domain"], "DIRECT"),
     "AND,((NETWORK,udp),(DST-PORT,443)),REJECT",
 
-
-    // 检测站点优先走 PROXY-Gate，避免被宽泛的国内直连集覆盖
+    // 检测站点走 PROXY-Gate
     ...sfx(PG, "browserleaks.com", "browserleaks.net", "surfshark.com"),
     ...dom(PG, "whoami.akamai.net", "whatismyip.akamai.com"),
 
-    // ---------- 2. 苹果 Push（必须放在广告拦截之前） ----------
+    // ---------- 2. 苹果 Push ----------
     ...APPLE_PUSH_RULES,
 
-    // ---------- 3. 去广告 + 隐私（已内置误拦截放行域名） ----------
+    // ---------- 3. 去广告 ----------
     ...AD_RULES,
 
     // ---------- 4. 苹果直连 ----------
     ...APPLE_RULES,
 
-    // ---------- 5. 加密货币 App（先于国内规则，避免 aicoin 等被误判直连） ----------
+    // ---------- 5. 加密货币 ----------
     ...sfx(PG, "aicoin.com", "coinbase.com", "binance.com", "kraken.com", "crypto.com", "okx.com",
       "bybit.com", "bitget.com", "gemini.com", "metamask.io", "phantom.com", "trustwallet.com", "ledger.com"),
 
     // ---------- 6. 国内规则集（直连） ----------
     "GEOSITE,microsoft@cn,DIRECT",
     "GEOSITE,google-cn,DIRECT",
-    ...rs(["ACL_ChinaMedia", "ACL_ChinaCompanyIP", "ACL_ChinaDomain", "ACL_Download"], "DIRECT"),
+    ...rs(["ChinaMedia", "ChinaIPs", "ChinaDomain", "Download"], "DIRECT"),
 
     // ---------- 7. AI ----------
     ...rs(["OpenAI_Domain"], AI),
@@ -641,7 +572,7 @@ function main(config) {
     ...dom(AI, "cdn.openaimerge.com", "setup.auth.openai.com", "cdn.workos.com", "forwarder.workos.com",
       "images.workoscdn.com", "workos.imgix.net", "setup.workos.com", "ct.sendgrid.net", "oaistatsig.com",
       "rum.browser-intake-datadoghq.com"),
-    // Cloudflare 人机验证走 PROXY-Gate，避免与主站出口不一致触发验证死循环
+    // Cloudflare 验证走 PROXY-Gate
     ...dom(PG, "challenges.cloudflare.com"),
     "DOMAIN-KEYWORD,openai," + AI,
     ...ipc(AI, "64.23.132.171/32"),
@@ -649,7 +580,7 @@ function main(config) {
     ...sfx(AI, "gemini.googleusercontent.com"),
     ...rs(["Anthropic", "Anthropic_Domain", "Anthropic_IP"], AI),
     ...sfx(AI, "claude.ai", "anthropic.com", "claudeusercontent.com", "claudeusercontent.com.cdn.cloudflare.net"),
-    ...rs(["Grok_Domain", "Copilot_Domain", "Copilot_IP", "ACL_AI"], AI),
+    ...rs(["XAI_Domain", "Copilot_Domain", "Copilot_IP", "AI_Domain"], AI),
     "GEOSITE,openai," + AI,
     "GEOSITE,anthropic," + AI,
     "GEOSITE,google-gemini," + AI,
@@ -658,8 +589,8 @@ function main(config) {
     "GEOSITE,github-copilot," + AI,
     "GEOSITE,category-ai-!cn," + AI,
 
-    // ---------- 8. 海外媒体（美区媒体：精准 App 规则） ----------
-    ...rs(["Netflix", "Netflix_Domain", "Netflix_IP", "Disney_Domain", "Twitch_Domain", "Emby"], US),
+    // ---------- 8. 海外媒体 ----------
+    ...rs(["Netflix", "Netflix_Domain", "Netflix_IP", "Disney_Domain", "Twitch_Domain", "Emby_Domain"], US),
     "GEOSITE,netflix," + US,
 
     // ---------- 9. 常用服务（新日） ----------
@@ -671,14 +602,14 @@ function main(config) {
       "youtube-nocookie.com", "youtube-ui.l.google.com", "withyoutube.com", "youtubeeducation.com",
       "youtubekids.com", "youtubegaming.com", "youtubefanfest.com", "youtubego.com",
       "youtubemobilesupport.com", "ads.youtube.com"),
-    // Telegram（含补充 IP 段 / ASN）
+    // Telegram
     ...rs(["Telegram", "Telegram_Domain", "Telegram_IP"], SJ),
     ...ipc(SJ, "91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22", "91.108.20.0/22",
       "91.108.56.0/22", "91.105.192.0/23", "149.154.160.0/20", "185.76.151.0/24"),
     "IP-ASN,62041," + SJ + ",no-resolve",
     "IP-ASN,62014," + SJ + ",no-resolve",
     "IP-ASN,59930," + SJ + ",no-resolve",
-    // Meta（含补充 Meta 域名集）
+    // Meta
     ...rs(["Facebook", "Facebook_Domain", "Meta_Domain", "Instagram_Domain", "WhatsApp_Domain"], SJ),
     "DOMAIN-KEYWORD,whatsapp," + SJ,
     ...sfx(SJ, "threads.com", "threads.net", "threadsusercontent.com", "meta.ai", "ai.meta.com", "muse.ai", "metaaivm.com"),
@@ -687,12 +618,12 @@ function main(config) {
     ...sfx(SJ, "x.com", "twitter.com", "t.co", "twimg.com", "tweetdeck.com", "pscp.tv", "periscope.tv", "twtrdns.net"),
     ...rs(["Spotify_Domain"], SP),
     ...rs(["Line_Domain"], SJ),
-    // ByteDance 国内域名直连，紧贴 TikTok 上方，避免抖音被 TikTok 集抢走
-    ...rs(["ByteDance_CN_Domain"], "DIRECT"),
+    // 抖音直连，紧贴 TikTok 上方
+    ...rs(["Douyin_Domain"], "DIRECT"),
     ...rs(["TikTok_Domain", "GitHub_Domain", "Microsoft"], SJ),
     ...dom(SJ, "res.public.onecdn.static.microsoft"),
     ...sfx(SJ, "github.com", "githubusercontent.com"),
-    // Google（放在 AI 之后）
+    // Google
     ...rs(["Google", "Google_Domain"], SJ),
     "DOMAIN-KEYWORD,google," + SJ,
     ...sfx(SJ, "googleapis.com"),
@@ -708,34 +639,33 @@ function main(config) {
     "GEOSITE,microsoft," + SJ,
     "GEOSITE,github," + SJ,
 
-    // 海外媒体兜底（放在常用服务之后，避免截胡 YouTube / Spotify / TikTok）
-    ...rs(["ACL_ProxyMedia"], US),
+    // 海外媒体兜底
+    ...rs(["ProxyMedia"], US),
     "GEOSITE,category-media," + US,
 
     // ---------- 10. 其余代理类（PROXY-Gate） ----------
     ...sfx(PG, "keyruo.com", "speedtest.net", "speedtest.com", "ookla.com", "ooklaserver.net", "ookla.net", "speedtestcustom.com"),
-    ...rs(["Amazon_Domain", "ACL_ProxyLite", "ACL_ProxyGFW"], PG),
+    ...rs(["Amazon_Domain", "ProxyLite", "GFW_Domain"], PG),
     "GEOSITE,amazon," + PG,
     "GEOSITE,cloudflare," + PG,
     "GEOSITE,oracle," + PG,
     "GEOSITE,category-games-!cn," + PG,
 
     // ---------- 11. 国内兜底 ----------
-    // Qing 自有直连（域名 + IP）+ ChinaMax_Domain -> 国外兜底 -> GEOIP
-    ...rs(["Qing_Direct", "Qing_Direct_IP", "ChinaMax_Domain"], "DIRECT"),
+    ...rs(["Qing_Direct", "Qing_Direct_IP", "ChinaMax"], "DIRECT"),
     ...rs(["Global_Domain", "Global_IP"], PG),
-    "GEOSITE,cn,DIRECT",  // 国内兜底：自有直连集与 ChinaMax 在前，此处补漏
+    "GEOSITE,cn,DIRECT",
     "GEOIP,CN,DIRECT,no-resolve",
 
     "MATCH," + PG
   ];
 
-  // 去重（保留首次出现的位置，不改变匹配顺序）
+  // 去重
   fixed.rules = [...new Set(fixed.rules)];
 
   fixed["rule-providers"] = PROVIDERS;
 
-  // IPv6 写死关闭（最后强制，覆盖订阅/覆写带入的任何值）
+  // IPv6 关闭
   fixed.ipv6 = false;
   if (fixed.dns && typeof fixed.dns === "object") {
     fixed.dns.ipv6 = false;
