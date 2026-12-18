@@ -102,7 +102,7 @@ function main(config) {
     if (providerNames.length) {
       group.use = providerNames;
       group.filter = `(?:^|[^A-Za-z])${code}(?:[^A-Za-z]|$)|(?i:${names}|${flag})`;
-      group["exclude-filter"] = excludePattern;
+      group["exclude-filter"] = code === "CA" ? excludePattern + "|(?i:US[-_ ]CA)" : excludePattern;
     }
     regionGroups.push(group);
   });
@@ -400,15 +400,17 @@ function main(config) {
     data.split(/\s+/).filter(Boolean).map(c =>
       (c.indexOf(":") >= 0 ? "IP-CIDR6," : "IP-CIDR,") + c + "," + g + ",no-resolve"
     );
-  // 去广告（自有集）
-  const AD_RULES = [
-    // 误拦截例外，放拦截之前
+  // 白名单例外，放拦截之前
+  const WHITELIST_RULES = [
     "DOMAIN,hatch.metaaivm.com," + SJ,
     "DOMAIN-SUFFIX,ilce.alicdn.com,DIRECT",
     "DOMAIN-SUFFIX,doubao.com,DIRECT",
     "DOMAIN-SUFFIX,geminiweb-pa.clients6.google.com," + AI,
-    "DOMAIN,humb.apple.com,DIRECT",
+    "DOMAIN,humb.apple.com,DIRECT"
+  ];
 
+  // 去广告（自有集）
+  const AD_RULES = [
     "RULE-SET,Qing_Reject,REJECT,no-resolve",
     "RULE-SET,Qing_Hijacking,REJECT,no-resolve"
   ];
@@ -537,10 +539,8 @@ function main(config) {
     ...rs(["Lan", "Private_Domain"], "DIRECT"),
     "AND,((NETWORK,udp),(DST-PORT,443)),REJECT",
 
-    // 检测站点走 PROXY-Gate
-    ...dom(PG, "whatismyip.akamai.com"),
-
-    // ---------- 2. 苹果 Push ----------
+    // ---------- 2. 白名单例外 ----------
+    ...WHITELIST_RULES,
     ...APPLE_PUSH_RULES,
 
     // ---------- 3. 去广告 ----------
@@ -549,15 +549,17 @@ function main(config) {
     // ---------- 4. 苹果直连 ----------
     ...APPLE_RULES,
 
-    // ---------- 5. 加密货币 ----------
-    ...sfx(PG, "phantom.com"),
-
-    // ---------- 6. 国内规则集（直连） ----------
+    // ---------- 5. 国内确定直连 ----------
     "GEOSITE,microsoft@cn,DIRECT",
     "GEOSITE,google-cn,DIRECT",
     ...rs(["ChinaMedia", "ChinaIPs", "ChinaDomain", "Download"], "DIRECT"),
 
-    // ---------- 7. AI ----------
+    // ---------- 6. 国外确定代理 ----------
+    // 检测站点 / 加密货币走 PROXY-Gate
+    ...dom(PG, "whatismyip.akamai.com"),
+    ...sfx(PG, "phantom.com"),
+
+    // AI
     ...rs(["OpenAI_Domain"], AI),
     ...dom(AI, "cdn.workos.com", "forwarder.workos.com",
       "images.workoscdn.com", "workos.imgix.net", "setup.workos.com", "ct.sendgrid.net"),
@@ -578,11 +580,11 @@ function main(config) {
     "GEOSITE,github-copilot," + AI,
     "GEOSITE,category-ai-!cn," + AI,
 
-    // ---------- 8. 海外媒体 ----------
+    // 海外媒体
     ...rs(["Netflix", "Netflix_Domain", "Netflix_IP", "Disney_Domain", "Twitch_Domain", "Emby_Domain"], US),
     "GEOSITE,netflix," + US,
 
-    // ---------- 9. 常用服务（新日） ----------
+    // 常用服务（新日）
     // Telegram
     ...rs(["Telegram", "Telegram_Domain", "Telegram_IP"], SJ),
     ...ipc(SJ, "91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22", "91.108.20.0/22",
@@ -616,22 +618,24 @@ function main(config) {
     "GEOSITE,microsoft," + SJ,
     "GEOSITE,github," + SJ,
 
-    // 海外媒体兜底
-    ...rs(["ProxyMedia"], US),
-    "GEOSITE,category-media," + US,
-
-    // ---------- 10. 其余代理类（PROXY-Gate） ----------
+    // 其余确定代理（PROXY-Gate）
     ...sfx(PG, "keyruo.com", "speedtest.com", "ookla.com", "ooklaserver.net", "ookla.net"),
-    ...rs(["Amazon_Domain", "ProxyLite", "GFW_Domain"], PG),
+    ...rs(["Amazon_Domain"], PG),
     "GEOSITE,amazon," + PG,
     "GEOSITE,cloudflare," + PG,
     "GEOSITE,oracle," + PG,
     "GEOSITE,category-games-!cn," + PG,
 
-    // ---------- 11. 国内兜底 ----------
+    // ---------- 7. 直连大集 ----------
     ...rs(["Qing_Direct", "Qing_Direct_IP", "ChinaMax"], "DIRECT"),
-    ...rs(["Global_Domain", "Global_IP"], PG),
     "GEOSITE,cn,DIRECT",
+
+    // ---------- 8. 兜底代理大集 ----------
+    ...rs(["ProxyMedia"], US),
+    "GEOSITE,category-media," + US,
+    ...rs(["ProxyLite", "GFW_Domain", "Global_Domain", "Global_IP"], PG),
+
+    // ---------- 9. GEOIP / 最终 ----------
     "GEOIP,CN,DIRECT,no-resolve",
 
     "MATCH," + PG
@@ -656,7 +660,6 @@ function main(config) {
     delete fixed.tun["inet6-route-address"];
     delete fixed.tun["inet6-route-exclude-address"];
   }
-  (fixed.proxies || []).forEach(x => { if (x && typeof x === "object") { x["ip-version"] = "ipv4"; delete x.ipv6; } });
 
   return fixed;
 }
