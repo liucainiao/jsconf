@@ -442,7 +442,6 @@ function main(config) {
 
   const APPLE_RULES = [
     "GEOSITE,apple-cn,DIRECT",
-    "DOMAIN,metrics.icloud.com,DIRECT",
     "DOMAIN-KEYWORD,icloud.com.akadns.net,DIRECT",
     "RULE-SET,iCloud,DIRECT",
     "RULE-SET,Apple,DIRECT,no-resolve",
@@ -561,8 +560,7 @@ function main(config) {
     // ---------- 7. AI ----------
     ...rs(["OpenAI_Domain"], AI),
     ...dom(AI, "cdn.workos.com", "forwarder.workos.com",
-      "images.workoscdn.com", "workos.imgix.net", "setup.workos.com", "ct.sendgrid.net",
-      "rum.browser-intake-datadoghq.com"),
+      "images.workoscdn.com", "workos.imgix.net", "setup.workos.com", "ct.sendgrid.net"),
     // Cloudflare 验证走 PROXY-Gate
     ...dom(PG, "challenges.cloudflare.com"),
     "DOMAIN-KEYWORD,openai," + AI,
@@ -585,8 +583,6 @@ function main(config) {
     "GEOSITE,netflix," + US,
 
     // ---------- 9. 常用服务（新日） ----------
-    // YouTube（ads 子域手写保留：去广告集在前，实际先被拦截）
-    ...sfx(SJ, "ads.youtube.com"),
     // Telegram
     ...rs(["Telegram", "Telegram_Domain", "Telegram_IP"], SJ),
     ...ipc(SJ, "91.108.4.0/22", "91.108.8.0/22", "91.108.12.0/22", "91.108.16.0/22", "91.108.20.0/22",
@@ -597,7 +593,7 @@ function main(config) {
     // Meta
     ...rs(["Facebook", "Facebook_Domain", "Meta_Domain", "Instagram_Domain", "WhatsApp_Domain"], SJ),
     "DOMAIN-KEYWORD,whatsapp," + SJ,
-    ...sfx(SJ, "threadsusercontent.com", "meta.ai", "ai.meta.com", "muse.ai", "metaaivm.com"),
+    ...sfx(SJ, "threadsusercontent.com"),
     ...ipc(SJ, "157.240.0.0/16", "31.13.64.0/18", "69.171.224.0/19", "173.252.64.0/18"),
     // LINE / Spotify / TikTok / GitHub / Microsoft
     ...rs(["Spotify_Domain"], SP),
