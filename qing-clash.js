@@ -378,7 +378,9 @@ function main(config) {
     "auto-route": true,
     "auto-detect-interface": true,
     "dns-hijack": ["any:53", "tcp://any:53"],
-    "strict-route": true
+    "strict-route": true,
+    // 捕获 IPv6 进隧道防侧漏（全局/DNS IPv6 仍关，v6 连接进隧道后无出口即断，不露真地址）
+    "inet6-address": ["fdfe:dcba:9876::1/126"]
   };
 
   fixed.sniffer = {
@@ -656,7 +658,7 @@ function main(config) {
   }
   if (fixed.tun && typeof fixed.tun === "object") {
     delete fixed.tun.ipv6;
-    delete fixed.tun["inet6-address"];
+    // inet6-address 是脚本写死的捕获地址，保留；只清订阅可能带来的 route 字段
     delete fixed.tun["inet6-route-address"];
     delete fixed.tun["inet6-route-exclude-address"];
   }
