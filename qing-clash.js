@@ -1,8 +1,8 @@
 /*
  * qing-clash.js — 个人练手自用 Clash/Mihomo 分流脚本（全配置版）
  * 声明：本脚本为个人纯练手、纯自用，不作商业用途；菜鸟根据 AI 制作，可能有错误，欢迎提出错误；如有侵权，请联系说明，立即删除。
- * 订阅只取节点 + 解析节点的机场专用 DNS 并继承；全局 / TUN / Sniffer / DNS / 策略组 / 规则全部由脚本写全，不依赖订阅。
- * dns：fake-ip + 单一国内 DoH（不做分流，MATCH/代理域名由节点解析）；自动读取并保留机场专用节点解析 DNS；IPv6 只捕获进隧道防侧漏，DNS 不返回 AAAA，节点强制 IPv4。
+ * 订阅只取节点/proxy-providers + 解析节点的机场专用 DNS 并继承；不写/不修改 TUN 段，隧道由客户端默认接管（实测不漏 IPv6）；DNS / 策略组 / 规则由脚本写全。
+ * dns：fake-ip + 单一国内 DoH（不做分流，MATCH/代理域名由节点解析）；自动读取并保留机场专用节点解析 DNS；顶层与 DNS IPv6 均关（同旧版实测不漏的组合），节点强制 IPv4。
  * 策略组：🤖 AI / 📺 美区媒体 / 🎵 Spotify（默认直连，可切美国）/ 🇸🇬🇯🇵 新日常用 / 🔘 PROXY-Gate + 各地区 Auto 测速组。
  * 规则集：自有集 + yfamily + MetaCubeX。
  * 节点获取 config.proxies + proxy-providers（use/filter 引用，override 强制 ipv4）。
@@ -188,7 +188,7 @@ function main(config) {
   // DNS：fake-ip + 单一国内 DoH，不分流；代理域名由节点解析
   const DNS_MODE = "auto";              // "auto" 自动识别机场 DNS | "sub" 保留订阅 dns（仅强制关 IPv6）| "custom" 节点解析也用国内 DoH
   const AIRPORT_DNS = [];               // 手动指定机场节点解析 DNS（优先于自动识别），例如 ["tcp://1.2.3.4"]
-  const IPV6 = true;                    // 全局 IPv6：必须开，TUN 的 inet6-address 捕获才生效（防侧漏）
+  const IPV6 = false;                   // 全局 IPv6：关。不写 TUN 段时客户端默认隧道接管 v6，旧版实测此组合不侧漏
   const DNS_IPV6 = false;               // DNS IPv6：关，不返回 AAAA，避免解析走 v6
 
   const CN_DOH = ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"];
@@ -356,7 +356,7 @@ function main(config) {
     // sub 模式：保留订阅 dns，只关 IPv6
     fixed.dns = Object.assign({}, (config && config.dns) || {}, { ipv6: DNS_IPV6 });
   }
-  // 全局 / TUN / Sniffer 写全；IPv6 捕获开、DNS AAAA 关
+  // 全局 / Sniffer 写全；不写 TUN 段，隧道交给客户端默认接管
   fixed["mixed-port"] = 7890;
   fixed["bind-address"] = "*";
   fixed.mode = "rule";
@@ -373,16 +373,7 @@ function main(config) {
     "store-fake-ip": true
   });
 
-  fixed.tun = {
-    enable: true,
-    stack: "mixed",
-    "auto-route": true,
-    "auto-detect-interface": true,
-    "dns-hijack": ["any:53", "tcp://any:53"],
-    "strict-route": true,
-    // 捕获 IPv6 进隧道防侧漏（需全局 ipv6=true 才生效；DNS 仍不返回 AAAA，节点仍强制 IPv4）
-    "inet6-address": ["fdfe:dcba:9876::1/126"]
-  };
+  // TUN：不写、不改。省略 tun 段让客户端自己管隧道（含 IPv6 接管），避免手写 TUN 路由不全导致 v6 侧漏。
 
   fixed.sniffer = {
     enable: true,
@@ -651,20 +642,13 @@ function main(config) {
 
   fixed["rule-providers"] = PROVIDERS;
 
-  // IPv6 捕获开（防侧漏），DNS AAAA 关
-  fixed.ipv6 = true;
+  // 顶层与 DNS IPv6 均关（旧版实测不漏组合）；TUN 不写，客户端默认接管
+  fixed.ipv6 = false;
   if (fixed.dns && typeof fixed.dns === "object") {
     fixed.dns.ipv6 = false;
     delete fixed.dns["fake-ip-range6"];
     if (fixed.dns["fake-ip-range"] && String(fixed.dns["fake-ip-range"]).includes(":"))
       fixed.dns["fake-ip-range"] = "198.18.0.1/16";
   }
-  if (fixed.tun && typeof fixed.tun === "object") {
-    delete fixed.tun.ipv6;
-    // inet6-address 是脚本写死的捕获地址，保留；只清订阅可能带来的 route 字段
-    delete fixed.tun["inet6-route-address"];
-    delete fixed.tun["inet6-route-exclude-address"];
-  }
-
   return fixed;
 }
