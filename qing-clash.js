@@ -2,7 +2,7 @@
  * qing-clash.js — 个人练手自用 Clash/Mihomo 分流脚本（全配置版）
  * 声明：本脚本为个人纯练手、纯自用，不作商业用途；菜鸟根据 AI 制作，可能有错误，欢迎提出错误；如有侵权，请联系说明，立即删除。
  * 订阅只取节点 + 解析节点的机场专用 DNS 并继承；全局 / TUN / Sniffer / DNS / 策略组 / 规则全部由脚本写全，不依赖订阅。
- * dns：fake-ip + 单一国内 DoH（不做分流，MATCH/代理域名由节点解析）；自动读取并保留机场专用节点解析 DNS；IPv6 关闭。
+ * dns：fake-ip + 单一国内 DoH（不做分流，MATCH/代理域名由节点解析）；自动读取并保留机场专用节点解析 DNS；IPv6 只捕获进隧道防侧漏，DNS 不返回 AAAA，节点强制 IPv4。
  * 策略组：🤖 AI / 📺 美区媒体 / 🎵 Spotify（默认直连，可切美国）/ 🇸🇬🇯🇵 新日常用 / 🔘 PROXY-Gate + 各地区 Auto 测速组。
  * 规则集：自有集 + yfamily + MetaCubeX。
  * 节点获取 config.proxies + proxy-providers（use/filter 引用，override 强制 ipv4）。
@@ -188,7 +188,8 @@ function main(config) {
   // DNS：fake-ip + 单一国内 DoH，不分流；代理域名由节点解析
   const DNS_MODE = "auto";              // "auto" 自动识别机场 DNS | "sub" 保留订阅 dns（仅强制关 IPv6）| "custom" 节点解析也用国内 DoH
   const AIRPORT_DNS = [];               // 手动指定机场节点解析 DNS（优先于自动识别），例如 ["tcp://1.2.3.4"]
-  const IPV6 = false;                   // 全局 IPv6 开关
+  const IPV6 = true;                    // 全局 IPv6：必须开，TUN 的 inet6-address 捕获才生效（防侧漏）
+  const DNS_IPV6 = false;               // DNS IPv6：关，不返回 AAAA，避免解析走 v6
 
   const CN_DOH = ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"];
   const CN_BOOT = ["223.5.5.5", "119.29.29.29"];
@@ -312,7 +313,7 @@ function main(config) {
 
     const dns = Object.assign({}, oldDns, {
       enable: true,
-      ipv6: IPV6,
+      ipv6: DNS_IPV6,
       "prefer-h3": false,
       "enhanced-mode": "fake-ip",
       "fake-ip-range": (oldDns["fake-ip-range"] && !String(oldDns["fake-ip-range"]).includes(":"))
@@ -353,9 +354,9 @@ function main(config) {
     fixed.dns = dns;
   } else {
     // sub 模式：保留订阅 dns，只关 IPv6
-    fixed.dns = Object.assign({}, (config && config.dns) || {}, { ipv6: IPV6 });
+    fixed.dns = Object.assign({}, (config && config.dns) || {}, { ipv6: DNS_IPV6 });
   }
-  // 全局 / TUN / Sniffer 写全，IPv6 关闭
+  // 全局 / TUN / Sniffer 写全；IPv6 捕获开、DNS AAAA 关
   fixed["mixed-port"] = 7890;
   fixed["bind-address"] = "*";
   fixed.mode = "rule";
@@ -379,7 +380,7 @@ function main(config) {
     "auto-detect-interface": true,
     "dns-hijack": ["any:53", "tcp://any:53"],
     "strict-route": true,
-    // 捕获 IPv6 进隧道防侧漏（全局/DNS IPv6 仍关，v6 连接进隧道后无出口即断，不露真地址）
+    // 捕获 IPv6 进隧道防侧漏（需全局 ipv6=true 才生效；DNS 仍不返回 AAAA，节点仍强制 IPv4）
     "inet6-address": ["fdfe:dcba:9876::1/126"]
   };
 
@@ -648,8 +649,8 @@ function main(config) {
 
   fixed["rule-providers"] = PROVIDERS;
 
-  // IPv6 关闭
-  fixed.ipv6 = false;
+  // IPv6 捕获开（防侧漏），DNS AAAA 关
+  fixed.ipv6 = true;
   if (fixed.dns && typeof fixed.dns === "object") {
     fixed.dns.ipv6 = false;
     delete fixed.dns["fake-ip-range6"];
