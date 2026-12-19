@@ -575,6 +575,8 @@ function main(config) {
     ...rs(["Anthropic", "Anthropic_Domain", "Anthropic_IP"], AI),
     ...sfx(AI, "claudeusercontent.com.cdn.cloudflare.net"),
     ...rs(["XAI_Domain", "Copilot_Domain", "Copilot_IP", "AI_Domain"], AI),
+    // 自有直连大集放在所有代理 GEOSITE 之前，GEOSITE 分类不得覆盖已确认直连
+    ...rs(["Qing_Direct", "Qing_Direct_IP"], "DIRECT"),
     "GEOSITE,openai," + AI,
     "GEOSITE,anthropic," + AI,
     "GEOSITE,google-gemini," + AI,
@@ -630,7 +632,7 @@ function main(config) {
     "GEOSITE,category-games-!cn," + PG,
 
     // ---------- 7. 直连大集 ----------
-    ...rs(["Qing_Direct", "Qing_Direct_IP", "ChinaMax"], "DIRECT"),
+    ...rs(["ChinaMax"], "DIRECT"),
     "GEOSITE,cn,DIRECT",
 
     // ---------- 8. 兜底代理大集 ----------
