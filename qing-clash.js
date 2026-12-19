@@ -633,7 +633,7 @@ function main(config) {
 
     // ---------- 7. 直连大集 ----------
     ...rs(["ChinaMax"], "DIRECT"),
-    "GEOSITE,cn,DIRECT",
+    // "GEOSITE,cn,DIRECT",
 
     // ---------- 8. 兜底代理大集 ----------
     ...rs(["ProxyMedia"], US),
